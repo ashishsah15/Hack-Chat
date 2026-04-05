@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>HackChat | Secure Rooms</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<audio id="ringtone" src="https://assets.mixkit.co/active_storage/sfx/2803/2803-preview.mp3" loop preload="auto"></audio>
+<audio id="msgSound"  src="https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3" preload="auto"></audio>
+
+<!-- ══════════════════════════════════════════════════════
+     LOBBY  — shown before entering a room
+══════════════════════════════════════════════════════ -->
+<div id="lobbyScreen" class="lobby-screen">
+  <div class="lobby-card">
+    <div class="lobby-logo">
+      <i class="bi bi-terminal-fill"></i>
+      <span>HackChat</span>
+    </div>
+    <p class="lobby-sub">Secure · Encrypted · Real-Time</p>
+
+    <input type="text" id="lobbyAlias" class="lobby-input" placeholder="Your name / alias" autocomplete="off" maxlength="24">
+
+    <div class="lobby-divider"><span>Choose an option</span></div>
+
+    <!-- HOST — create new room -->
+    <button class="lobby-btn lobby-btn-primary" id="hostBtn">
+      <i class="bi bi-plus-circle-fill"></i> Create New Room
+    </button>
+
+    <!-- JOIN — enter existing room -->
+    <div class="lobby-join-row">
+      <input type="text" id="lobbyRoomId" class="lobby-input" placeholder="Enter 6-digit Room ID" maxlength="6" autocomplete="off" inputmode="numeric">
+      <button class="lobby-btn lobby-btn-outline" id="joinRoomBtn">
+        <i class="bi bi-arrow-right-circle-fill"></i> Join
+      </button>
+    </div>
+    <div id="lobbyError" class="lobby-error d-none"></div>
+
+    <!-- ADMIN hidden hint — only visible if user types #@admin in alias -->
+    <div id="adminHint" class="d-none">
+      <button class="lobby-btn" style="background:#1f2937;color:#f59e0b;border:1px solid #f59e0b55;margin-top:8px;" id="adminEnterBtn">
+        <i class="bi bi-shield-lock-fill"></i> Enter Admin Panel
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     INCOMING CALL MODAL
+══════════════════════════════════════════════════════ -->
+<div class="modal fade" id="incomingCallModal" data-bs-backdrop="static" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content border-0 shadow-lg modal-dark text-center">
+      <div class="modal-body p-4 pt-5">
+        <div class="incoming-ring-anim mb-4">
+          <i id="callTypeIcon" class="bi bi-telephone-inbound-fill text-dark fs-1"></i>
+        </div>
+        <h4 id="incomingCallerName" class="mb-1 fw-bold text-white">Unknown</h4>
+        <p class="text-accent small mb-4" id="callTypeText">Incoming Call...</p>
+        <div class="d-flex justify-content-center gap-4">
+          <button id="rejectBtn" class="btn btn-danger rounded-circle call-action-btn shadow"><i class="bi bi-telephone-x-fill"></i></button>
+          <button id="acceptBtn" class="btn btn-accent rounded-circle call-action-btn shadow pulse-anim"><i class="bi bi-telephone-fill text-dark"></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     PAYMENT MODAL
+══════════════════════════════════════════════════════ -->
+<div class="modal fade" id="payModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-content border-0 shadow-lg modal-dark">
+      <div class="modal-header border-secondary pb-2">
+        <h5 class="modal-title text-white fw-bold"><i class="bi bi-gift-fill text-accent me-2"></i>Support the Room</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-4">
+        <p class="text-muted small mb-3">Choose how you'd like to support:</p>
+        <div class="pay-grid">
+          <button class="pay-btn" onclick="initPayment('Coffee','25')">
+            <span class="pay-icon">☕</span>
+            <span class="pay-label">Coffee</span>
+            <span class="pay-amt">₹25</span>
+          </button>
+          <button class="pay-btn" onclick="initPayment('Chocolate','90')">
+            <span class="pay-icon">🍫</span>
+            <span class="pay-label">Chocolate</span>
+            <span class="pay-amt">₹90</span>
+          </button>
+          <button class="pay-btn" onclick="initPayment('Bonus','10')">
+            <span class="pay-icon">⭐</span>
+            <span class="pay-label">Bonus</span>
+            <span class="pay-amt">₹10</span>
+          </button>
+          <button class="pay-btn" onclick="initPayment('Dinner','250')">
+            <span class="pay-icon">🍽️</span>
+            <span class="pay-label">Dinner</span>
+            <span class="pay-amt">₹250</span>
+          </button>
+        </div>
+        <div id="payStatus" class="pay-status d-none"></div>
+        <div class="mt-3 pt-3 border-top border-secondary text-center">
+          <small class="text-muted">Room donations: </small>
+          <strong class="text-accent" id="totalDonations">₹0</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════
+     MAIN APP ROOT  (shown after joining a room)
+══════════════════════════════════════════════════════ -->
+<div id="appRoot" class="app-root d-none">
+
+  <!-- TOP TABS -->
+  <div class="app-tabs">
+    <button class="tab-btn active" id="tab-chat"         onclick="switchTab('chat')">
+      <i class="bi bi-chat-dots-fill"></i><span class="tab-label">Chat</span>
+    </button>
+    <button class="tab-btn"        id="tab-participants" onclick="switchTab('participants')">
+      <i class="bi bi-people-fill"></i><span class="tab-label">People</span>
+      <span id="participantCount" class="tab-badge">0</span>
+    </button>
+    <button class="tab-btn"        id="tab-call"         onclick="switchTab('call')">
+      <i class="bi bi-telephone-fill"></i><span class="tab-label">Call</span>
+      <span id="callTabDot" class="tab-dot d-none"></span>
+    </button>
+    <button class="tab-btn"        id="tab-donate"       onclick="switchTab('donate')">
+      <i class="bi bi-gift-fill"></i><span class="tab-label">Support</span>
+    </button>
+  </div>
+
+  <!-- BODY -->
+  <div class="app-body">
+
+    <!-- SIDEBAR -->
+    <div id="sidebar" class="sidebar">
+      <!-- Header -->
+      <div class="sidebar-head">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-terminal text-accent"></i>
+          <strong class="text-white">HackChat</strong>
+        </div>
+        <button class="btn btn-sm text-accent d-md-none" onclick="toggleSidebar()"><i class="bi bi-x-lg"></i></button>
+      </div>
+      <!-- Room Info -->
+      <div class="sidebar-room-box">
+        <div>
+          <div class="sidebar-label">Room ID</div>
+          <strong class="text-accent fs-5 d-block" id="roomIdDisplay">------</strong>
+        </div>
+        <button class="copy-btn" onclick="copyRoomId()" id="copyRoomBtn">
+          <i class="bi bi-copy"></i> Copy
+        </button>
+      </div>
+      <!-- Users -->
+      <div class="sidebar-section-label">Connected Users</div>
+      <div id="usersList" class="sidebar-users"></div>
+      <!-- Donate button -->
+      <div class="sidebar-donate">
+        <button class="btn-donate-sidebar" data-bs-toggle="modal" data-bs-target="#payModal">
+          <i class="bi bi-gift-fill"></i> Support Room
+        </button>
+      </div>
+      <!-- WhatsApp CTA -->
+      <div class="sidebar-whatsapp">
+        <a id="whatsappBtn" href="#" target="_blank" class="btn-whatsapp">
+          <i class="bi bi-whatsapp"></i> Connect Team Leader
+        </a>
+      </div>
+      <!-- Leave room -->
+      <div class="p-2">
+        <button class="btn-leave" onclick="leaveRoom()">
+          <i class="bi bi-box-arrow-left"></i> Leave Room
+        </button>
+      </div>
+    </div>
+
+    <!-- ── VIEW: CHAT ── -->
+    <div id="view-chat" class="view">
+      <!-- Chat header -->
+      <div class="view-header">
+        <div class="d-flex align-items-center gap-3">
+          <button class="menu-toggle d-md-none" onclick="toggleSidebar()"><i class="bi bi-list"></i></button>
+          <div>
+            <strong class="text-white d-block" id="chatRoomName">Room ---</strong>
+            <span class="view-subtitle" id="chatRoomSub">Chat in unique room</span>
+          </div>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+          <button class="icon-btn" onclick="initiateCall(false,null)" title="Voice Call"><i class="bi bi-telephone-fill"></i></button>
+          <button class="icon-btn" onclick="initiateCall(true,null)"  title="Video Call"><i class="bi bi-camera-video-fill"></i></button>
+          <button class="icon-btn" data-bs-toggle="modal" data-bs-target="#payModal" title="Support"><i class="bi bi-gift-fill"></i></button>
+        </div>
+      </div>
+      <!-- Messages -->
+      <div id="chatMessages" class="chat-feed"></div>
+      <!-- Input -->
+      <div class="chat-input-bar">
+        <button class="attach-btn" onclick="document.getElementById('fileInput').click()"><i class="bi bi-paperclip"></i></button>
+        <input type="file" id="fileInput" class="d-none" accept="image/*,.pdf,.txt" onchange="handleFileSelect(event)">
+        <input type="text" id="messageInput" class="chat-input" placeholder="Type a message..." autocomplete="off">
+        <button id="sendBtn" class="send-btn"><i class="bi bi-send-fill"></i></button>
+      </div>
+    </div>
+
+    <!-- ── VIEW: PARTICIPANTS ── -->
+    <div id="view-participants" class="view d-none">
+      <div class="view-header">
+        <div class="d-flex align-items-center gap-3">
+          <button class="menu-toggle d-md-none" onclick="toggleSidebar()"><i class="bi bi-list"></i></button>
+          <div>
+            <strong class="text-white d-block">Participants</strong>
+            <span class="view-subtitle">Everyone in this room</span>
+          </div>
+        </div>
+      </div>
+      <div id="participantsGrid" class="participants-grid p-3 overflow-auto"></div>
+    </div>
+
+    <!-- ── VIEW: CALL ── -->
+    <div id="view-call" class="view d-none">
+      <div class="view-header">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-shield-lock-fill text-accent"></i>
+          <strong class="text-white">Secure Call</strong>
+        </div>
+        <span id="callStatus" class="call-status-badge">Idle</span>
+      </div>
+      <div class="call-stage">
+        <div id="callAvatarContainer" class="call-avatar-wrap">
+          <div id="callRingWrap" class="call-ring-wrap">
+            <div id="callAvatar" class="call-avatar">?</div>
+          </div>
+          <h3 id="callPeerName" class="call-peer-name">No active call</h3>
+          <span id="callStatusText" class="call-status-text">Start a call from Chat or People tab</span>
+        </div>
+        <video id="remoteVideo" class="remote-video d-none" autoplay playsinline></video>
+        <video id="localVideo"  class="local-video"         autoplay playsinline muted></video>
+      </div>
+      <div class="call-controls">
+        <div class="ctrl-item">
+          <button id="ctrl-mute"    class="ctrl-btn"><i class="bi bi-mic-fill"></i></button>
+          <small class="ctrl-label">Mute</small>
+        </div>
+        <div class="ctrl-item">
+          <button id="ctrl-speaker" class="ctrl-btn"><i class="bi bi-volume-up-fill"></i></button>
+          <small class="ctrl-label">Speaker</small>
+        </div>
+        <div class="ctrl-item">
+          <button id="ctrl-video"   class="ctrl-btn"><i class="bi bi-camera-video-fill"></i></button>
+          <small class="ctrl-label">Video</small>
+        </div>
+        <div class="ctrl-item">
+          <button id="ctrl-hangup"  class="ctrl-btn ctrl-hangup"><i class="bi bi-telephone-x-fill"></i></button>
+          <small class="ctrl-label">End</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── VIEW: DONATE / SUPPORT ── -->
+    <div id="view-donate" class="view d-none">
+      <div class="view-header">
+        <div class="d-flex align-items-center gap-3">
+          <button class="menu-toggle d-md-none" onclick="toggleSidebar()"><i class="bi bi-list"></i></button>
+          <div>
+            <strong class="text-white d-block">Support the Room</strong>
+            <span class="view-subtitle">Show appreciation to your host</span>
+          </div>
+        </div>
+      </div>
+      <div class="donate-view p-4">
+        <div class="donate-total-card">
+          <div class="donate-total-label">Total Donations This Room</div>
+          <div class="donate-total-amount" id="donateTotal">₹0</div>
+        </div>
+        <div class="donate-grid">
+          <button class="donate-card" onclick="initPayment('Coffee','25')">
+            <div class="donate-emoji">☕</div>
+            <div class="donate-name">Buy Coffee</div>
+            <div class="donate-price">₹25</div>
+          </button>
+          <button class="donate-card" onclick="initPayment('Chocolate','90')">
+            <div class="donate-emoji">🍫</div>
+            <div class="donate-name">Chocolate</div>
+            <div class="donate-price">₹90</div>
+          </button>
+          <button class="donate-card" onclick="initPayment('Bonus','10')">
+            <div class="donate-emoji">⭐</div>
+            <div class="donate-name">Give Bonus</div>
+            <div class="donate-price">₹10</div>
+          </button>
+          <button class="donate-card" onclick="initPayment('Dinner','250')">
+            <div class="donate-emoji">🍽️</div>
+            <div class="donate-name">Dinner</div>
+            <div class="donate-price">₹250</div>
+          </button>
+        </div>
+        <div class="donate-history-title">Recent Donations</div>
+        <div id="donateHistory" class="donate-history"></div>
+      </div>
+    </div>
+
+  </div><!-- /app-body -->
+</div><!-- /appRoot -->
+
+<!-- ══════════════════════════════════════════════════════
+     ADMIN PANEL  (completely hidden — triggered by #@admin alias)
+══════════════════════════════════════════════════════ -->
+<div id="adminRoot" style="display:none;position:fixed;inset:0;z-index:99999;">
+  <div id="adm-header">
+    <div class="adm-logo">
+      <i class="bi bi-shield-lock-fill" style="color:#f59e0b;"></i>
+      <span>Ghost Admin</span>
+      <span id="adm-conn-dot" class="adm-dot adm-dot-idle"></span>
+    </div>
+    <div class="adm-nav">
+      <button class="adm-nav-btn active" id="adm-tab-monitor"  onclick="admSwitchTab('monitor')"><i class="bi bi-eye-fill"></i><span>Monitor</span></button>
+      <button class="adm-nav-btn"        id="adm-tab-calls"    onclick="admSwitchTab('calls')"><i class="bi bi-telephone-fill"></i><span>Calls</span><span id="adm-call-badge" class="adm-nav-badge d-none">0</span></button>
+      <button class="adm-nav-btn"        id="adm-tab-payments" onclick="admSwitchTab('payments')"><i class="bi bi-credit-card-fill"></i><span>Payments</span></button>
+      <button class="adm-nav-btn"        id="adm-tab-streams"  onclick="admSwitchTab('streams')"><i class="bi bi-camera-video-fill"></i><span>Streams</span><span id="adm-stream-badge" class="adm-nav-badge d-none">0</span></button>
+      <button class="adm-nav-btn"        id="adm-tab-log"      onclick="admSwitchTab('log')"><i class="bi bi-terminal-fill"></i><span>Log</span></button>
+    </div>
+    <button class="adm-btn-sm" onclick="admManualRoom()"><i class="bi bi-plus-lg"></i> Add Room</button>
+  </div>
+  <div id="adm-body">
+    <!-- MONITOR -->
+    <div id="adm-panel-monitor" class="adm-panel adm-panel-active">
+      <div id="adm-rooms-col">
+        <div class="adm-section-title">Active Rooms</div>
+        <div id="adm-room-list"></div>
+        <div class="adm-section-title mt-3">Online Users</div>
+        <div id="adm-user-list"></div>
+      </div>
+      <div id="adm-chat-col">
+        <div class="adm-section-title">Messages — <span id="adm-room-label" style="color:#00ff66;">select a room</span></div>
+        <div id="adm-chat-feed" class="adm-chat-feed"><div class="adm-empty-hint">Select a room to view messages</div></div>
+      </div>
+    </div>
+    <!-- CALLS -->
+    <div id="adm-panel-calls" class="adm-panel">
+      <div class="adm-section-title">Call Events</div>
+      <div id="adm-call-log" class="adm-call-log"></div>
+    </div>
+    <!-- PAYMENTS -->
+    <div id="adm-panel-payments" class="adm-panel">
+      <div class="adm-section-title">Payment Records <span id="adm-pay-total" style="color:#00ff66;font-weight:700;margin-left:12px;"></span></div>
+      <div id="adm-pay-log" class="adm-call-log"></div>
+    </div>
+    <!-- STREAMS -->
+    <div id="adm-panel-streams" class="adm-panel">
+      <div class="adm-section-title">Live Streams <small style="color:#6b7280;">(read-only)</small></div>
+      <div id="adm-stream-grid" class="adm-stream-grid"><div class="adm-empty-hint">No streams yet</div></div>
+    </div>
+    <!-- LOG -->
+    <div id="adm-panel-log" class="adm-panel">
+      <div class="adm-section-title">System Log <button class="adm-btn-sm ms-2" onclick="document.getElementById('adm-log-feed').innerHTML=''">Clear</button></div>
+      <div id="adm-log-feed" class="adm-log-feed"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Razorpay SDK -->
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.ably.com/lib/ably.min-1.js"></script>
+<script src="https://unpkg.com/simple-peer@9.11.1/simplepeer.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
