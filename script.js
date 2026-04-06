@@ -322,7 +322,7 @@ function sendMessage(fileData = null, textOverride = null) {
     appendMessage(myAlias, text, true, fileData, myId);
     document.getElementById('messageInput').value = '';
     channel.publish('chat', { alias: myAlias, text, fileData });
-    trackEvent('chat', text);
+    trackEvent('message', text);
 }
 
 document.getElementById('sendBtn').addEventListener('click', () => sendMessage());
@@ -595,7 +595,7 @@ async function verifyAndLogPayment({ paymentId, type, amount, roomId, userName }
         const res = await fetch(`${BACKEND_URL}/verify-payment`, {
             method : 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body   : JSON.stringify({ paymentId, amount: Number(amount) * 100 })
+            body   : JSON.stringify({ paymentId, orderId: '', signature: '', userName: myAlias, roomId, type, amount: Number(amount) })
         });
         const data = await res.json();
         if (data.success) {
@@ -649,7 +649,7 @@ function showPayStatus(msg, success) {
    GOOGLE SHEETS TRACKING
 ═══════════════════════════════════════════════════════════════ */
 function trackEvent(eventType, message) {
-    if (!myAlias) return;
+    if (!myAlias || !roomId) return;
     logToSheets('chat', {
         date        : new Date().toLocaleDateString(),
         time        : new Date().toLocaleTimeString(),
@@ -663,13 +663,35 @@ function trackEvent(eventType, message) {
 }
 
 function logToSheets(sheet, data) {
-    const url = sheet === 'pay' ? SHEETS_PAY_URL : SHEETS_CHAT_URL;
-    /* Fire-and-forget — don't block the UI */
-    fetch(url, {
-        method : 'POST',
-        mode   : 'no-cors',
-        headers: { 'Content-Type': 'application/json' },
-        body   : JSON.stringify(data)
+    // ROUTE 1: Try backend proxy first (avoids all CORS issues with Google Apps Script)
+    // ROUTE 2: Fall back to direct Google Apps Script call using form-encoded body
+    //          (no-cors + form-encoded is the only way browsers can POST to Apps Script directly)
+    const sheetUrl = sheet === 'pay' ? SHEETS_PAY_URL : SHEETS_CHAT_URL;
+    const backendConfigured = BACKEND_URL && !BACKEND_URL.includes('your-backend');
+    const sheetConfigured   = sheetUrl && !sheetUrl.includes('SHEET_ID');
+
+    if (backendConfigured) {
+        // Route through backend — backend handles redirect + auth properly
+        const endpoint = sheet === 'pay' ? '/log-payment' : '/log-chat';
+        fetch(BACKEND_URL + endpoint, {
+            method : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body   : JSON.stringify(data)
+        }).catch(() => {});
+        return;
+    }
+
+    if (!sheetConfigured) return; // nothing configured — skip silently
+
+    // Direct to Google Apps Script using URLSearchParams
+    // Google Apps Script accepts both JSON body and query params
+    // We stringify the whole payload as a single "payload" param to avoid CORS preflight
+    const form = new URLSearchParams();
+    form.append('payload', JSON.stringify(data));
+    fetch(sheetUrl, {
+        method  : 'POST',
+        mode    : 'no-cors',       // must be no-cors for cross-origin Apps Script
+        body    : form              // form-encoded avoids preflight (simple request)
     }).catch(() => {});
 }
 
