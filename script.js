@@ -7,7 +7,7 @@
 const ABLY_API_KEY      = 'VOQpog.EDlRAg:rlTQDbqkffk_GIZI-gX6YGW5yTeSgeAAeQBVYRB-OvU';
 const RAZORPAY_KEY      = 'rzp_test_SZv0FF9U4oH1l0';   // ← your Razorpay key_id
 const BACKEND_URL       = 'https://backend-g4xk.onrender.com';    // ← your backend URL
-const SHEETS_CHAT_URL   = 'https://script.google.com/macros/s/AKfycbwP5kJNvhJd-hUptcYtXSUC0rS5f2Z7gHFhVERcPX5SqcjKf-j7NXGvtsc6FjjUB47i_w/exec';
+const SHEETS_CHAT_URL   = 'https://script.google.com/macros/s/AKfycbwaGGO1c11JX4b4G04w2kXgSMNndkaXDxA61dX1RBRRAk5ZSqT0RJ4vQeZVYwBPDLOH/exec';
 const SHEETS_PAY_URL    = 'https://script.google.com/macros/s/AKfycbzCpUw-7GkKp-V9g4GIWyLWKe-Li5ZBguRrhkliy9NjxL3H9UftJ-cQ2UpxAzP1q3Gv/exec';
 const WHATSAPP_NUMBER   = '6205562923';                // ← team leader number (no +)
 
